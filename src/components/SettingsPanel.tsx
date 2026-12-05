@@ -19,6 +19,7 @@ import { useSession } from "next-auth/react";
 import { BellRing, Download, List, X } from "lucide-react";
 import ImportSettingsModal from "./ImportSettingsModal";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 
 interface SettingsPanelProps {
   projectId: string;
@@ -33,6 +34,14 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
   const [selectedItem, setSelectedItem] = useState<SettingItem | null>(null);
   const [calendarConfig, setCalendarConfig] = useState<CalendarConfig | undefined>(undefined);
   const [saveTick, setSaveTick] = useState(0);
+  const [versionDraft, setVersionDraft] = useState({ itemId: '', name: '' });
+  const [saveFeedback, setSaveFeedback] = useState<{
+    itemId: string;
+    status: 'saving' | 'saved' | 'error';
+    message: string;
+  } | null>(null);
+  const settingWriteRef = useRef(false);
+  const isSavingSetting = saveFeedback?.status === 'saving';
 
   const [viewMode, setViewMode] = useState<'form' | 'graph' | 'timeline' | 'chapter_manager'>(
     chapterId ? 'chapter_manager' : 'form'
@@ -51,6 +60,14 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
   const [isLocalHistoryOpen, setIsLocalHistoryOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (saveFeedback?.status !== 'saved') return;
+    const timer = window.setTimeout(() => {
+      setSaveFeedback(current => current === saveFeedback ? null : current);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [saveFeedback]);
 
   // 🌟 核心工具函式：精準判定當前項目的真實表單型別 (formType)
   const resolveFormType = (item: SettingItem | null | undefined): string => {
@@ -289,6 +306,7 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
   }, [projectId, chapterId]); 
 
   const confirmLeave = () => {
+    if (settingWriteRef.current) return false;
     if (hasChanges) {
       const isUserSure = window.confirm("⚠️ 您有未儲存的變更！如果離開，目前修改的內容將會消失。確定要離開嗎？");
       if (isUserSure) {
@@ -323,12 +341,9 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
 
   // 🎯 核心修復：存檔前徹底剝離 versions 防止自我嵌套，並同步快取與背景靜默 fetch
   const handleUpdateItem = async (updatedItem: SettingItem) => {
-    const userInput = window.prompt(
-      "請為這次的設定存檔命名 (選填)：\n例如：新增魔法設定、更新外觀描述", 
-      ""
-    );
-    if (userInput === null) return;
-    const versionName = userInput.trim() !== "" ? userInput.trim() : null;
+    if (!isEditable || settingWriteRef.current) return;
+    const itemId = updatedItem.id;
+    const versionName = (versionDraft.itemId === itemId ? versionDraft.name.trim() : '') || null;
 
     const currentResolvedType = resolveFormType(updatedItem);
 
@@ -355,10 +370,8 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
       }
     };
 
-    // 🌟 2. 進入存檔狀態，阻斷子元件誤觸 onDirty
-    isSavingOrResettingRef.current = true;
-    setSelectedItem(consolidatedItem);
-    setHasChanges(false);
+    settingWriteRef.current = true;
+    setSaveFeedback({ itemId, status: 'saving', message: '儲存中…' });
 
     try {
       const res = await fetch(`/api/settings/${consolidatedItem.id}`, {
@@ -373,8 +386,7 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        console.error("🔴 後端詳細錯誤回應:", errorData);
-        throw new Error(errorData.error || errorData.message || `後端儲存失敗 (狀態碼: ${res.status})`);
+        throw new Error(errorData.error || errorData.message || `請求失敗（${res.status}）`);
       }
 
       const latestEntityFromDB = await res.json();
@@ -387,12 +399,13 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
         formType: consolidatedItem.formType || dbContent.formType || latestEntityFromDB.formType || currentResolvedType,
         name: latestEntityFromDB.title || latestEntityFromDB.name || consolidatedItem.name,
         content: latestEntityFromDB.content,
-        updatedAt: new Date().toISOString()
       };
 
-      // 1. 立即設定最新的真理源並更新 tick
       setSelectedItem(alignedUpdatedItem);
       setSaveTick(prev => prev + 1);
+      setHasChanges(false);
+      setVersionDraft(draft => draft.itemId === itemId ? { itemId: '', name: '' } : draft);
+      setSaveFeedback({ itemId, status: 'saved', message: '已儲存設定' });
 
       // 2. 本地立即更新側邊欄與全域快取
       setSettingsData(prevData =>
@@ -409,18 +422,15 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
         }))
       );
 
-      // 🌟 3. 背景靜默重拉最新資料，確保快取絕對同步
-      fetchSettings();
-
-      setTimeout(() => {
-        setHasChanges(false);
-        isSavingOrResettingRef.current = false;
-      }, 200);
-
-    } catch (error: any) {
-      isSavingOrResettingRef.current = false;
-      console.error("雲端同步出錯:", error);
-      alert(`⚠️ 雲端同步失敗: ${error.message || "請檢查後端連線狀態"}`);
+    } catch (error) {
+      setHasChanges(true);
+      setSaveFeedback({
+        itemId,
+        status: 'error',
+        message: '儲存失敗：' + (error instanceof Error ? error.message : '請檢查網路連線'),
+      });
+    } finally {
+      settingWriteRef.current = false;
     }
   };
 
@@ -457,7 +467,8 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
   };
 
   const handleAddItem = async (categoryName: string, type: string) => {
-    if (!confirmLeave()) return; 
+    if (!isEditable || !confirmLeave()) return;
+    settingWriteRef.current = true;
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
@@ -471,8 +482,11 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
         })
       });
 
-      if (!res.ok) throw new Error('新增至資料庫失敗');
-      const realItem = await res.json(); 
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || '新增至資料庫失敗');
+      }
+      const realItem = await res.json();
 
       const alignedRealItem = {
         ...realItem,
@@ -487,17 +501,16 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
         });
       }
 
-      await fetchSettings(); 
-      isSavingOrResettingRef.current = true;
       setSelectedItem(alignedRealItem);
       setViewMode('form');
-      setHasChanges(false); 
-      setTimeout(() => {
-        isSavingOrResettingRef.current = false;
-        setHasChanges(false);
-      }, 150);
+      setIsMobileSidebarOpen(false);
+      setExternalUpdate(null);
+      setHasChanges(false);
+      void fetchSettings();
     } catch (error) {
-      console.error(error);
+      alert('新增設定失敗：' + (error instanceof Error ? error.message : '請檢查網路連線'));
+    } finally {
+      settingWriteRef.current = false;
     }
   };
 
@@ -596,6 +609,17 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
 
   return (
     <div className="relative flex h-full w-full min-w-0 bg-slate-50 flex-col lg:flex-row overflow-hidden">
+      {saveFeedback && saveFeedback.itemId === selectedItem?.id && viewMode === 'form' && (
+        <p
+          role={saveFeedback.status === 'error' ? 'alert' : 'status'}
+          className={cn(
+            'pointer-events-none fixed inset-x-3 bottom-3 z-50 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-lg border bg-white px-4 py-2 text-sm font-medium shadow-lg',
+            saveFeedback.status === 'error' ? 'border-red-200 text-red-700' : 'border-slate-200 text-slate-700'
+          )}
+        >
+          {saveFeedback.message}
+        </p>
+      )}
       <aside id="settings-sidebar" className={cn(
         "absolute inset-0 z-20 min-h-0 flex-col bg-white lg:static lg:z-auto lg:flex lg:w-72 lg:shrink-0 lg:border-r lg:border-slate-200 xl:w-80",
         isMobileSidebarOpen ? "flex" : "hidden"
@@ -683,7 +707,7 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
                 <>
                   <select
                     value={currentActiveFormType}
-                    disabled={!isEditable}
+                    disabled={!isEditable || isSavingSetting}
                     onChange={async (e) => {
                       if (!selectedItem) return;
                       const newType = e.target.value;
@@ -907,8 +931,8 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
                       </div>
                     </div>
                 ) : selectedItem ? (
-                  <fieldset 
-                    disabled={!isEditable}
+                  <fieldset
+                    disabled={!isEditable || isSavingSetting}
                     className="w-full min-w-0 rounded-lg border border-slate-200 bg-white p-3 sm:p-8 shadow-sm overflow-x-auto"
                   >
                     {!isEditable && (
@@ -934,6 +958,22 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
                       />
                     ) : (
                       <>
+                        {isEditable && (
+                          <div className="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-slate-100 pb-3">
+                            <div className="w-full min-w-0 sm:max-w-72">
+                              <label htmlFor="setting-version-name" className="mb-1 block text-sm font-medium text-slate-600">
+                                存檔名稱（選填）
+                              </label>
+                              <Input
+                                id="setting-version-name"
+                                type="text"
+                                value={versionDraft.itemId === selectedItem.id ? versionDraft.name : ''}
+                                onChange={(event) => setVersionDraft({ itemId: selectedItem.id, name: event.target.value })}
+                              />
+                            </div>
+                          </div>
+                        )}
+
                         {currentActiveFormType === 'character' && (
                           <CharacterForm
                             key={`${selectedItem.id}-${currentActiveFormType}-${saveTick}`}
@@ -989,8 +1029,9 @@ export function SettingsPanel({ projectId, chapterId }: SettingsPanelProps) {
                         {currentActiveFormType === 'custom' && (
                           <DynamicForm 
                             key={`${selectedItem.id}-${currentActiveFormType}-${saveTick}`} 
-                            item={selectedItem} 
-                            onSave={handleUpdateItem} 
+                            item={selectedItem}
+                            onSave={handleUpdateItem}
+                            onDirty={handleMarkDirty}
                           />
                         )}
                       </>

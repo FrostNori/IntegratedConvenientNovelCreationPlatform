@@ -16,6 +16,7 @@ import { MathExtension } from '@aarkue/tiptap-math-extension'
 import { Eye, EyeOff, RotateCcw, BellRing, Lightbulb, ExternalLink, Download, X } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { SettingsPopover } from '@/components/SettingsPopover'
+import { cn } from '@/lib/utils'
 
 interface EditorProps {
   novelId: string;
@@ -61,7 +62,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
   const { data: session } = useSession();
   const [externalUpdate, setExternalUpdate] = useState<{ authorName: string } | null>(null);
   const knownLatestVersionRef = useRef<string | null>(null);
-  const [isNotesOpen, setIsNotesOpen] = useState(false);
+  const [isNotesOpen, setIsNotesOpen] = useState<boolean | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -136,7 +137,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
     content: initialContent || '<p>開始撰寫你的偉大故事...</p>',
     editorProps: {
       attributes: {
-        class: 'prose max-w-none focus:outline-none min-h-[800px] text-[20px] leading-relaxed',
+        class: 'prose max-w-none focus:outline-none min-h-[55dvh] text-base [overflow-wrap:anywhere] md:min-h-[800px] md:text-[20px] leading-relaxed',
       },
     },
     onTransaction: () => {
@@ -482,8 +483,8 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
       {/* 歷史版本預覽 Banner 提示條 */}
       {previewVersion && (
-        <div className="bg-purple-600 text-white px-6 py-2.5 flex items-center justify-between text-sm shadow-md z-40 animate-in slide-in-from-top duration-200 shrink-0">
-          <div className="flex items-center gap-2">
+        <div className="bg-purple-600 text-white px-3 sm:px-6 py-2.5 flex flex-wrap gap-2 items-center justify-between text-sm shadow-md z-40 animate-in slide-in-from-top duration-200 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold bg-purple-700 border border-purple-400/30 px-2 py-0.5 rounded text-xs flex items-center gap-1">
               <Eye className="w-3.5 h-3.5" /> 歷史版本預覽中
             </span>
@@ -504,7 +505,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
       {/* 協作者更新提示 Banner */}
       {externalUpdate && !previewVersion && (
-        <div className="bg-amber-100 text-amber-800 px-6 py-2.5 flex items-center justify-between text-sm shadow-md z-40 border-b border-amber-200 animate-in slide-in-from-top duration-300 shrink-0">
+        <div className="bg-amber-100 text-amber-800 px-3 sm:px-6 py-2.5 flex flex-wrap gap-2 items-center justify-between text-sm shadow-md z-40 border-b border-amber-200 animate-in slide-in-from-top duration-300 shrink-0">
           <div className="flex items-center gap-2 font-medium">
             <BellRing className="w-4 h-4 text-amber-600 animate-bounce" />
             <span>✨ <strong>{externalUpdate.authorName}</strong> 剛剛更新了此章節的內容！</span>
@@ -528,29 +529,28 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
       {/* 頂部工具列 */}
       <div className="w-full flex flex-col bg-white border-b border-gray-200 shadow-sm z-30 shrink-0">
-        <div className="flex justify-between items-center px-6 py-3">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:flex-nowrap xl:py-3">
+          <div className="flex min-w-0 flex-1 basis-full items-start gap-2 xl:basis-auto xl:items-center xl:gap-4">
 
             {!previewVersion && (
               <button
                 type="button"
                 onClick={() => setIsNotesOpen(!isNotesOpen)}
-                className={`flex items-center justify-center w-9 h-9 rounded-lg transition-all border cursor-pointer ${
+                className={`flex items-center justify-center size-10 shrink-0 rounded-lg transition-all border cursor-pointer ${
                   isNotesOpen 
                     ? 'bg-amber-100 border-amber-200 text-amber-700 shadow-inner' 
                     : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-amber-500'
                 }`}
+                aria-label="靈感記事板"
+                aria-expanded={isNotesOpen && !previewVersion}
                 title="開關靈感記事板"
               >
                 <Lightbulb size={18} className={isNotesOpen ? "fill-amber-200" : ""} />
               </button>
             )}
 
-            <div className="w-16 h-8 bg-blue-600 rounded text-white flex items-center justify-center font-bold text-sm shadow-sm select-none">
-              DEMO
-            </div>
-            <div className="flex flex-col items-start">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {(!isEditable || previewVersion) && (
                   <span className={`px-2 py-0.5 rounded text-xs font-bold border shadow-sm flex items-center gap-1 select-none ${
                     previewVersion
@@ -563,6 +563,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
                 <input
                   id="doc-title"
+                  aria-label="章節標題"
                   type="text"
                   defaultValue={initialTitle}
                   disabled={!isEditable || !!previewVersion}
@@ -581,11 +582,11 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                     }, 3000);
                   }}
                   autoComplete="off"
-                  className={`text-left text-lg font-semibold text-gray-800 border-b bg-transparent px-2 py-0.5 transition-all w-64 focus:outline-none
+                  className={`text-left text-lg font-semibold text-gray-800 border-b bg-transparent px-2 py-0.5 transition-all min-w-0 w-full xl:w-52 focus:outline-none
                     ${isEditable && !previewVersion ? 'border-transparent hover:border-gray-300 focus:border-blue-500' : 'border-transparent opacity-80 cursor-default'}
                   `}
                 />
-                <div className="flex items-center gap-3 ml-2">
+                <div className="flex flex-wrap items-center gap-2 px-2">
                   {isEditable && !previewVersion && (
                     <span className={`text-xs transition-colors ${getStatusColor()}`}>
                       {saveStatus}
@@ -601,7 +602,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:gap-3 xl:w-auto xl:justify-end">
 
             <SettingsPopover projectId={novelId} chapterId={chapterId} />
 
@@ -610,7 +611,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                 <button
                   onClick={() => handleSave(chapterStatus === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED')}
                   disabled={editor.isEmpty || isSaving || !isOnline}
-                  className={`px-4 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed border cursor-pointer ${
+                  className={`min-h-10 px-2.5 sm:px-4 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed border cursor-pointer ${
                     chapterStatus === 'PUBLISHED'
                       ? 'bg-white text-red-500 border-red-200 hover:bg-red-50'
                       : 'bg-emerald-500 text-white border-transparent hover:bg-emerald-600'
@@ -622,21 +623,23 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                 <button
                   onClick={() => handleSave()}
                   disabled={editor.isEmpty || isSaving || !isOnline}
-                  className="px-5 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+                  className="min-h-10 px-2.5 sm:px-5 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
                 >
                   {isSaving ? '處理中...' : '儲存草稿'}
                 </button>
               </>
             )}
 
-            <div className="relative ml-2" ref={exportMenuRef}>
+            <div className="relative ml-auto xl:ml-2" ref={exportMenuRef}>
               <button
                 onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
-                className={`flex items-center justify-center w-9 h-9 rounded-lg transition-colors shadow-sm border cursor-pointer ${
+                className={`flex items-center justify-center size-10 rounded-lg transition-colors shadow-sm border cursor-pointer ${
                   isExportMenuOpen 
                     ? 'bg-slate-200 border-slate-300 text-slate-700' 
                     : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-600'
                 }`}
+                aria-label="匯出整部作品"
+                aria-expanded={isExportMenuOpen}
                 title="匯出整部作品"
               >
                 <Download size={18} />
@@ -670,7 +673,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
         </div>
 
         {isEditable && !previewVersion && (
-          <div className="flex gap-1.5 px-3 py-1.5 bg-[#edf2fa] rounded-lg mx-6 mb-3 w-max border border-blue-100/50 shadow-sm">
+          <div className="flex gap-1.5 px-3 py-1.5 bg-[#edf2fa] rounded-lg mx-3 sm:mx-6 mb-2 sm:mb-3 w-max border border-blue-100/50 shadow-sm">
             <button type="button" onClick={() => handleToggle('bold')} className={getButtonClass('bold')} title="粗體 (Ctrl+B)">B</button>
             <button type="button" onClick={() => handleToggle('italic')} className={getButtonClass('italic')} title="斜體 (Ctrl+I)">
               <span className="italic font-serif text-xl">I</span>
@@ -682,9 +685,15 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
         )}
       </div>
 
-      <div className="flex flex-1 w-full overflow-hidden relative">
-        {isNotesOpen && (
-          <div className="w-[320px] shrink-0 border-r border-gray-200 bg-white shadow-[4px_0_15px_rgba(0,0,0,0.03)] z-20 animate-in slide-in-from-left duration-300 flex flex-col h-full relative">
+      <div className="flex min-h-0 flex-1 w-full overflow-hidden relative">
+        {isNotesOpen !== null && (
+          <div className={cn(
+            'absolute inset-0 z-20 min-h-0 flex-col border-r border-gray-200 bg-white shadow-[4px_0_15px_rgba(0,0,0,0.03)] animate-in slide-in-from-left duration-300 lg:relative lg:w-80 lg:shrink-0',
+            isNotesOpen && !previewVersion ? 'flex' : 'hidden'
+          )}>
+            <button type="button" onClick={() => setIsNotesOpen(false)} className="absolute right-2 top-2 z-10 grid size-10 place-items-center rounded-lg text-amber-800 hover:bg-amber-100 lg:hidden" aria-label="關閉記事板">
+              <X size={18} />
+            </button>
             <NotesPanel projectId={novelId} isWidget={true} isEditable={isEditable} />
             <div className="mt-auto p-4 border-t border-amber-100 bg-amber-50/50 shrink-0">
               <button
@@ -701,9 +710,9 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
         {/* 編輯器容器與選取懸浮卡片 */}
         <div 
           ref={editorContainerRef} 
-          className="flex-1 w-full overflow-y-auto bg-[#f8f9fa] flex flex-col items-center px-4 custom-scrollbar relative"
+          className="flex-1 min-w-0 w-full overflow-y-auto bg-[#f8f9fa] flex flex-col items-center px-2 pb-16 sm:px-4 lg:pb-0 custom-scrollbar relative"
         >
-          <div className="w-full max-w-[816px] h-auto shrink-0 bg-white border border-gray-200 shadow-[0_4px_25px_rgba(0,0,0,0.04)] p-[60px] min-h-[1100px] rounded-2xl my-10 transition-all">
+          <div className="w-full max-w-[816px] h-auto shrink-0 bg-white border border-gray-200 shadow-[0_4px_25px_rgba(0,0,0,0.04)] p-4 sm:p-8 lg:p-[60px] md:min-h-[1100px] rounded-xl sm:rounded-2xl my-3 md:my-10 transition-all">
             <EditorContent editor={editor} />
           </div>
 
@@ -797,7 +806,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
           });
 
           return (
-            <aside className="fixed right-0 top-14 h-[calc(100vh-56px)] w-96 bg-white border-l border-slate-200 z-50 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
+            <aside className="absolute inset-y-0 right-0 w-full sm:max-w-96 bg-white border-l border-slate-200 z-50 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-xs font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded shrink-0">
@@ -808,6 +817,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                   </h3>
                 </div>
                 <button
+                  aria-label="關閉設定詳情"
                   onClick={() => setSelectedSettingItem(null)}
                   className="p-1 hover:bg-slate-200 rounded-lg text-slate-400 hover:text-slate-600 transition-colors cursor-pointer shrink-0"
                 >
@@ -851,7 +861,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                     return (
                       <div key={key} className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1">
                         <span className="text-[11px] font-bold text-slate-500">{label}</span>
-                        <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-line font-medium">
+                        <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] font-medium">
                           {String(displayVal)}
                         </p>
                       </div>
@@ -876,7 +886,11 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
         })()}
       </div>
 
-      {isEditable && !previewVersion && <AssistantChat projectId={novelId} />}
+      {isEditable && !previewVersion && (
+        <div className={cn(selectedSettingItem && 'hidden', isNotesOpen && 'max-lg:hidden')}>
+          <AssistantChat projectId={novelId} />
+        </div>
+      )}
       
     </div>
   )

@@ -26,11 +26,12 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
 
   const { activeOverlay, setActiveOverlay, fetchVersions } = useEditorUI()
 
-  const isEditorPage = pathname?.includes('/editor');
-  const isChapterListPage = pathname?.startsWith('/novel_list/') && !isEditorPage && pathname !== '/novel_list';
-  
-  const backHref = isEditorPage && safeProjectId ? '/novel_list/' + safeProjectId : '/novel_list'
-  const backLabel = isEditorPage ? '返回章節列表' : '返回作品庫'
+  const [, section, novelId, novelPage] = pathname?.split('/') ?? []
+  const isNovelPage = section === 'novel_list' && Boolean(novelId)
+  const isNovelSubpage = isNovelPage && Boolean(novelPage)
+  const isEditorPage = isNovelSubpage && novelPage === 'editor'
+  const backHref = isNovelSubpage ? '/novel_list/' + novelId : '/novel_list'
+  const backLabel = isNovelSubpage ? '返回章節列表' : '返回作品庫'
 
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [discussionOpen, setDiscussionOpen] = React.useState(false)
@@ -45,7 +46,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
 
   const menuRef = React.useRef<HTMLDivElement | null>(null)
   const { data: session, status } = useSession()
-  const compactEditorNav = isEditorPage && status === "authenticated"
+  const compactNovelNav = isNovelSubpage && status === "authenticated"
 
   const fetchNotifications = async () => {
     if (status !== 'authenticated') return;
@@ -128,7 +129,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
           
           {/* 左側區塊 */}
           <div className="contents lg:flex lg:min-w-0 lg:items-center lg:gap-6">
-            {compactEditorNav && (
+            {compactNovelNav && (
               <Link
                 href={backHref}
                 aria-label={backLabel}
@@ -140,7 +141,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
             )}
             <Link href="/" aria-label="Writer’s Haven" className={cn(
               "col-start-1 row-start-1 flex min-h-11 w-fit min-w-0 items-center gap-2 transition-opacity hover:opacity-80 lg:gap-3",
-              compactEditorNav && "hidden lg:flex"
+              compactNovelNav && "hidden lg:flex"
             )}>
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-11 sm:rounded-2xl border border-border bg-slate-50 text-slate-900 shadow-sm">
                 <BookOpenCheck className="h-5 w-5" />
@@ -152,7 +153,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
             
             <div className={cn(
               "col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 border-t border-slate-100 lg:h-8 lg:flex-nowrap lg:gap-5 lg:border-t-0 lg:border-l lg:border-slate-200 lg:pl-6",
-              compactEditorNav && "hidden lg:flex"
+              compactNovelNav && "hidden lg:flex"
             )}>
               <Link 
                 href="/explore" 
@@ -176,7 +177,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
               >
                 創作後台
               </Link>
-              {(isEditorPage || isChapterListPage) && (
+              {isNovelPage && (
                 <Link href={backHref} className="ml-auto inline-flex min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-slate-500 hover:text-blue-600 lg:ml-0 lg:min-h-0">
                   <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
                 </Link>
@@ -394,7 +395,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
                       setMenuOpen(!menuOpen);
                       setNotificationsOpen(false);
                     }}
-                    aria-label={compactEditorNav ? "帳戶與導覽選單" : "帳戶選單"}
+                    aria-label={compactNovelNav ? "帳戶與導覽選單" : "帳戶選單"}
                     aria-expanded={menuOpen}
                     className="inline-flex min-h-10 min-w-10 justify-center items-center gap-2 rounded-full border border-border bg-white px-2 py-1 sm:px-3 text-sm font-medium text-slate-950 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 cursor-pointer"
                   >
@@ -420,7 +421,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
                         <p className="break-all text-xs text-slate-500">{session?.user?.email || "無提供信箱"}</p>
                       </div>
                       <div className="border-t border-border/70" />
-                      {compactEditorNav && (
+                      {compactNovelNav && (
                         <div className="border-b border-border/70 lg:hidden">
                           <Link href="/explore" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">
                             探索大廳

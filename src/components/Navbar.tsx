@@ -45,6 +45,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
 
   const menuRef = React.useRef<HTMLDivElement | null>(null)
   const { data: session, status } = useSession()
+  const compactEditorNav = isEditorPage && status === "authenticated"
 
   const fetchNotifications = async () => {
     if (status !== 'authenticated') return;
@@ -127,7 +128,20 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
           
           {/* 左側區塊 */}
           <div className="contents lg:flex lg:min-w-0 lg:items-center lg:gap-6">
-            <Link href="/" aria-label="Writer’s Haven" className="col-start-1 row-start-1 flex min-h-11 w-fit min-w-0 items-center gap-2 transition-opacity hover:opacity-80 lg:gap-3">
+            {compactEditorNav && (
+              <Link
+                href={backHref}
+                aria-label={backLabel}
+                className="col-start-1 row-start-1 inline-flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-slate-100 lg:hidden"
+              >
+                <ArrowLeft className="size-5" aria-hidden="true" />
+                <span className="hidden min-[360px]:inline">章節列表</span>
+              </Link>
+            )}
+            <Link href="/" aria-label="Writer’s Haven" className={cn(
+              "col-start-1 row-start-1 flex min-h-11 w-fit min-w-0 items-center gap-2 transition-opacity hover:opacity-80 lg:gap-3",
+              compactEditorNav && "hidden lg:flex"
+            )}>
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-11 sm:rounded-2xl border border-border bg-slate-50 text-slate-900 shadow-sm">
                 <BookOpenCheck className="h-5 w-5" />
               </div>
@@ -136,7 +150,10 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
               </div>
             </Link>
             
-            <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 border-t border-slate-100 lg:h-8 lg:flex-nowrap lg:gap-5 lg:border-t-0 lg:border-l lg:border-slate-200 lg:pl-6">
+            <div className={cn(
+              "col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 border-t border-slate-100 lg:h-8 lg:flex-nowrap lg:gap-5 lg:border-t-0 lg:border-l lg:border-slate-200 lg:pl-6",
+              compactEditorNav && "hidden lg:flex"
+            )}>
               <Link 
                 href="/explore" 
                 className={cn(
@@ -377,7 +394,7 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
                       setMenuOpen(!menuOpen);
                       setNotificationsOpen(false);
                     }}
-                    aria-label="帳戶選單"
+                    aria-label={compactEditorNav ? "帳戶與導覽選單" : "帳戶選單"}
                     aria-expanded={menuOpen}
                     className="inline-flex min-h-10 min-w-10 justify-center items-center gap-2 rounded-full border border-border bg-white px-2 py-1 sm:px-3 text-sm font-medium text-slate-950 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 cursor-pointer"
                   >
@@ -403,6 +420,16 @@ export default function Navbar({ projectId, role }: { projectId?: string; role?:
                         <p className="break-all text-xs text-slate-500">{session?.user?.email || "無提供信箱"}</p>
                       </div>
                       <div className="border-t border-border/70" />
+                      {compactEditorNav && (
+                        <div className="border-b border-border/70 lg:hidden">
+                          <Link href="/explore" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">
+                            探索大廳
+                          </Link>
+                          <Link href="/novel_list" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">
+                            創作後台
+                          </Link>
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => signOut()}

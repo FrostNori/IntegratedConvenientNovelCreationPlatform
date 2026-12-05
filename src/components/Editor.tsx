@@ -13,10 +13,11 @@ import { SelectionSettingsTooltip } from '@/components/SelectionSettingsTooltip'
 import { SettingItem } from '@/types'
 import 'katex/dist/katex.min.css'
 import { MathExtension } from '@aarkue/tiptap-math-extension'
-import { Eye, EyeOff, RotateCcw, BellRing, Lightbulb, ExternalLink, Download, X } from 'lucide-react'
+import { Eye, EyeOff, RotateCcw, BellRing, Lightbulb, ExternalLink, Download, ChevronDown, X } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { SettingsPopover } from '@/components/SettingsPopover'
 import { cn } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 interface EditorProps {
   novelId: string;
@@ -26,6 +27,11 @@ interface EditorProps {
   isEditable?: boolean;
   initialStatus?: string;
 }
+
+const EXPORT_FORMATS = [
+  { format: 'txt', label: '純文字 (TXT)' },
+  { format: 'docx', label: 'Word (DOCX)' },
+] as const;
 
 // 🌟 各分類專屬白名單欄位定義
 const CATEGORY_ALLOWED_FIELDS: Record<string, string[]> = {
@@ -63,6 +69,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
   const [externalUpdate, setExternalUpdate] = useState<{ authorName: string } | null>(null);
   const knownLatestVersionRef = useRef<string | null>(null);
   const [isNotesOpen, setIsNotesOpen] = useState<boolean | null>(null);
+  const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -388,9 +395,6 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
       return;
     }
 
-    setIsSaving(true)
-    setSaveStatus('儲存中...')
-
     const titleInput = document.getElementById('doc-title') as HTMLInputElement
     const currentTitle = titleInput ? titleInput.value : initialTitle
     const currentContent = editor.getJSON()
@@ -410,6 +414,9 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
           versionName = userInput.trim();
       }
     }
+
+    setIsSaving(true)
+    setSaveStatus('儲存中...')
 
     try {
       const res = await fetch(`/api/projects/${novelId}/chapters/${chapterId}`, {
@@ -463,7 +470,7 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
   const getButtonClass = (type: string) => {
     const isActive = editor.isActive(type)
-    return `w-8 h-8 flex items-center justify-center rounded text-lg transition-all active:scale-90 ${
+    return `size-10 lg:size-8 flex items-center justify-center rounded text-lg transition-all active:scale-90 ${
       isActive
         ? 'bg-gray-300 text-blue-600 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ring-1 ring-gray-400/30'
         : 'bg-transparent text-gray-500 hover:bg-gray-100'
@@ -477,6 +484,51 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
     if (saveStatus.includes('已儲存')) return 'text-emerald-600 font-medium';
     return 'text-amber-500 font-medium';
   };
+
+  const canEditChapter = isEditable && !previewVersion;
+  const saveDisabled = editor.isEmpty || isSaving || !isOnline;
+  const saveActions = canEditChapter && (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setIsToolsOpen(false);
+          void handleSave(chapterStatus === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED');
+        }}
+        disabled={saveDisabled}
+        className={`min-h-10 grow whitespace-nowrap lg:grow-0 px-2.5 sm:px-4 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed border cursor-pointer ${
+          chapterStatus === 'PUBLISHED'
+            ? 'bg-white text-red-500 border-red-200 hover:bg-red-50'
+            : 'bg-emerald-500 text-white border-transparent hover:bg-emerald-600'
+        }`}
+      >
+        {isSaving ? '處理中...' : (chapterStatus === 'PUBLISHED' ? '隱藏此章節' : '公開發布')}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setIsToolsOpen(false);
+          void handleSave();
+        }}
+        disabled={saveDisabled}
+        className="min-h-10 grow whitespace-nowrap lg:grow-0 px-2.5 sm:px-5 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+      >
+        {isSaving ? '處理中...' : '儲存草稿'}
+      </button>
+    </>
+  );
+  const formatActions = (
+    <>
+      <button type="button" onClick={() => handleToggle('bold')} className={getButtonClass('bold')} aria-label="粗體" aria-pressed={editor.isActive('bold')} title="粗體 (Ctrl+B)">B</button>
+      <button type="button" onClick={() => handleToggle('italic')} className={getButtonClass('italic')} aria-label="斜體" aria-pressed={editor.isActive('italic')} title="斜體 (Ctrl+I)">
+        <span className="italic font-serif text-xl">I</span>
+      </button>
+      <button type="button" onClick={() => handleToggle('underline')} className={getButtonClass('underline')} aria-label="底線" aria-pressed={editor.isActive('underline')} title="底線 (Ctrl+U)">
+        <span className="underline underline-offset-4">U</span>
+      </button>
+    </>
+  );
 
   return (
     <div className="flex flex-col w-full h-full bg-[#f8f9fa] overflow-hidden relative">
@@ -529,20 +581,20 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
 
       {/* 頂部工具列 */}
       <div className="w-full flex flex-col bg-white border-b border-gray-200 shadow-sm z-30 shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:flex-nowrap xl:py-3">
-          <div className="flex min-w-0 flex-1 basis-full items-start gap-2 xl:basis-auto xl:items-center xl:gap-4">
+        <div className="flex lg:flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:flex-nowrap xl:py-3">
+          <div className="flex min-w-0 flex-1 lg:basis-full items-start gap-2 xl:basis-auto xl:items-center xl:gap-4">
 
             {!previewVersion && (
               <button
                 type="button"
                 onClick={() => setIsNotesOpen(!isNotesOpen)}
-                className={`flex items-center justify-center size-10 shrink-0 rounded-lg transition-all border cursor-pointer ${
+                className={`hidden lg:flex items-center justify-center size-10 shrink-0 rounded-lg transition-all border cursor-pointer ${
                   isNotesOpen 
                     ? 'bg-amber-100 border-amber-200 text-amber-700 shadow-inner' 
                     : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-amber-500'
                 }`}
                 aria-label="靈感記事板"
-                aria-expanded={isNotesOpen && !previewVersion}
+                aria-expanded={Boolean(isNotesOpen)}
                 title="開關靈感記事板"
               >
                 <Lightbulb size={18} className={isNotesOpen ? "fill-amber-200" : ""} />
@@ -602,33 +654,70 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
             </div>
           </div>
 
-          <div className="flex w-full flex-wrap items-center gap-1.5 sm:gap-3 xl:w-auto xl:justify-end">
+          <div className="shrink-0 lg:hidden">
+            <Popover open={isToolsOpen} onOpenChange={setIsToolsOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" aria-label="章節工具" className="flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <span>工具</span>
+                  <ChevronDown size={16} aria-hidden="true" className={cn('transition-transform', isToolsOpen && 'rotate-180')} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                collisionPadding={8}
+                aria-label="章節工具"
+                className="w-[min(21rem,calc(100vw-1rem))] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto overscroll-contain p-3 lg:hidden"
+              >
+                <div className="space-y-3">
+                  {canEditChapter && (
+                    <>
+                      <div className="flex flex-wrap gap-2">{saveActions}</div>
+                      <div className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1" aria-label="文字格式" role="group">
+                        {formatActions}
+                      </div>
+                    </>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!previewVersion && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsNotesOpen(!isNotesOpen);
+                          setIsToolsOpen(false);
+                        }}
+                        aria-expanded={Boolean(isNotesOpen)}
+                        className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-amber-50"
+                      >
+                        <Lightbulb size={16} aria-hidden="true" />
+                        靈感記事板
+                      </button>
+                    )}
+                    <SettingsPopover projectId={novelId} chapterId={chapterId} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 border-t border-slate-100 pt-2">
+                    <span className="text-xs font-medium text-slate-500">匯出作品</span>
+                    {EXPORT_FORMATS.map(({ format, label }) => (
+                      <a
+                        key={format}
+                        href={`/api/projects/${novelId}/export?format=${format}`}
+                        download
+                        onClick={() => setIsToolsOpen(false)}
+                        className="flex min-h-10 items-center rounded-md px-2 text-sm font-medium text-blue-700 hover:bg-slate-50"
+                      >
+                        {label}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          <div className="hidden w-full flex-wrap items-center gap-1.5 sm:gap-3 lg:flex xl:w-auto xl:justify-end">
 
             <SettingsPopover projectId={novelId} chapterId={chapterId} />
 
-            {isEditable && !previewVersion && (
-              <>
-                <button
-                  onClick={() => handleSave(chapterStatus === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED')}
-                  disabled={editor.isEmpty || isSaving || !isOnline}
-                  className={`min-h-10 px-2.5 sm:px-4 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed border cursor-pointer ${
-                    chapterStatus === 'PUBLISHED'
-                      ? 'bg-white text-red-500 border-red-200 hover:bg-red-50'
-                      : 'bg-emerald-500 text-white border-transparent hover:bg-emerald-600'
-                  }`}
-                >
-                  {isSaving ? '處理中...' : (chapterStatus === 'PUBLISHED' ? '隱藏此章節' : '公開發布')}
-                </button>
-
-                <button
-                  onClick={() => handleSave()}
-                  disabled={editor.isEmpty || isSaving || !isOnline}
-                  className="min-h-10 px-2.5 sm:px-5 py-2 rounded-lg font-semibold transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
-                >
-                  {isSaving ? '處理中...' : '儲存草稿'}
-                </button>
-              </>
-            )}
+            {saveActions}
 
             <div className="relative ml-auto xl:ml-2" ref={exportMenuRef}>
               <button
@@ -650,37 +739,26 @@ export default function Editor({ novelId, chapterId, initialTitle, initialConten
                   <div className="px-3 py-2 text-xs font-bold text-slate-400 border-b border-slate-100 bg-slate-50/50">
                     匯出整部作品
                   </div>
-                  <a
-                    href={`/api/projects/${novelId}/export?format=txt`}
-                    download
-                    onClick={() => setIsExportMenuOpen(false)}
-                    className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                  >
-                    📄 純文字 (TXT)
-                  </a>
-                  <a
-                    href={`/api/projects/${novelId}/export?format=docx`}
-                    download
-                    onClick={() => setIsExportMenuOpen(false)}
-                    className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50 transition-colors"
-                  >
-                    📘 Word (DOCX)
-                  </a>
+                  {EXPORT_FORMATS.map(({ format, label }) => (
+                    <a
+                      key={format}
+                      href={`/api/projects/${novelId}/export?format=${format}`}
+                      download
+                      onClick={() => setIsExportMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      {label}
+                    </a>
+                  ))}
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {isEditable && !previewVersion && (
-          <div className="flex gap-1.5 px-3 py-1.5 bg-[#edf2fa] rounded-lg mx-3 sm:mx-6 mb-2 sm:mb-3 w-max border border-blue-100/50 shadow-sm">
-            <button type="button" onClick={() => handleToggle('bold')} className={getButtonClass('bold')} title="粗體 (Ctrl+B)">B</button>
-            <button type="button" onClick={() => handleToggle('italic')} className={getButtonClass('italic')} title="斜體 (Ctrl+I)">
-              <span className="italic font-serif text-xl">I</span>
-            </button>
-            <button type="button" onClick={() => handleToggle('underline')} className={getButtonClass('underline')} title="底線 (Ctrl+U)">
-              <span className="underline underline-offset-4">U</span>
-            </button>
+        {canEditChapter && (
+          <div className="hidden gap-1.5 px-3 py-1.5 bg-[#edf2fa] rounded-lg mx-6 mb-3 w-max border border-blue-100/50 shadow-sm lg:flex" aria-label="文字格式" role="group">
+            {formatActions}
           </div>
         )}
       </div>
